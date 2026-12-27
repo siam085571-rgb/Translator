@@ -21,8 +21,13 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Diagnose Kotlin Errors
+        run: |
+          gradle :app:compileDebugKotlin --stacktrace > kotlin-error.txt 2>&1 || true
+          grep -n -E "e: |Unresolved reference|Expecting|error:" kotlin-error.txt | head -30
+
       - name: Build APK
-        run: gradle assembleDebug --stacktrace --info
+        run: gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
