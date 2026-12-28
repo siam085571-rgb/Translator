@@ -8,10 +8,12 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
-import android.view.View
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -41,28 +43,34 @@ class MainActivity : Activity() {
         s: String,
         size: Float = 16f,
         color: Int = white
-    ) = TextView(this).apply {
-        text = s
-        textSize = size
-        setTextColor(color)
-        setPadding(12, 10, 12, 10)
+    ): TextView {
+        return TextView(this).apply {
+            text = s
+            textSize = size
+            setTextColor(color)
+            setPadding(12, 10, 12, 10)
+        }
     }
 
     private fun button(
         s: String,
         color: Int = purple,
         act: () -> Unit
-    ) = Button(this).apply {
-        text = s
-        setTextColor(white)
-        setBackgroundColor(color)
-        setOnClickListener { act() }
+    ): Button {
+        return Button(this).apply {
+            text = s
+            setTextColor(white)
+            setBackgroundColor(color)
+            setOnClickListener { act() }
+        }
     }
 
-    private fun box() = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(14, 12, 14, 12)
-        setBackgroundColor(card)
+    private fun box(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(card)
+        }
     }
 
     private fun screen(title: String): LinearLayout {
@@ -149,23 +157,28 @@ class MainActivity : Activity() {
 
         val result = label("অনুবাদ এখানে দেখাবে", 18f)
         val outBox = box()
-
         outBox.addView(result)
         r.addView(outBox)
 
-        val translateBtn = button("✦  Translate + Auto Copy", blue) {
+        // Button is created first; listener is attached separately.
+        val translateBtn = button("✦  Translate + Auto Copy", blue) {}
+        r.addView(translateBtn)
+
+        translateBtn.setOnClickListener {
 
             val text = input.text.toString().trim()
 
             if (text.isEmpty()) {
                 Toast.makeText(this, "আগে লেখা দিন", Toast.LENGTH_SHORT).show()
-                return@button
+                return@setOnClickListener
             }
 
             translateBtn.isEnabled = false
             result.text = "অনুবাদ হচ্ছে…"
 
             Thread {
+                var connection: HttpURLConnection? = null
+
                 try {
                     val lang =
                         if (text.any { it in '\u0980'..'\u09FF' })
@@ -173,30 +186,29 @@ class MainActivity : Activity() {
                         else
                             "en|bn"
 
-                    val q = java.net.URLEncoder.encode(text, "UTF-8")
+                    val q = URLEncoder.encode(text, "UTF-8")
 
-                    val c = java.net.URL(
+                    val url = URL(
                         "https://api.mymemory.translated.net/get?q=$q&langpair=$lang"
-                    ).openConnection() as java.net.HttpURLConnection
+                    )
 
-                    c.connectTimeout = 12000
-                    c.readTimeout = 12000
-                    c.setRequestProperty("User-Agent", "CommentX Android")
+                    connection = url.openConnection() as HttpURLConnection
+                    connection.connectTimeout = 12000
+                    connection.readTimeout = 12000
+                    connection.setRequestProperty("User-Agent", "CommentX Android")
 
-                    val data = c.inputStream.bufferedReader().use {
+                    val data = connection.inputStream.bufferedReader().use {
                         it.readText()
                     }
-
-                    c.disconnect()
 
                     val translated = JSONObject(data)
                         .getJSONObject("responseData")
                         .getString("translatedText")
 
                     runOnUiThread {
-                        result.text = translated.toString()
-                        copy(translated.toString())
-                        saveHistory(text, translated.toString())
+                        result.text = translated
+                        copy(translated)
+                        saveHistory(text, translated)
 
                         translateBtn.isEnabled = true
 
@@ -209,14 +221,14 @@ class MainActivity : Activity() {
 
                 } catch (e: Exception) {
                     runOnUiThread {
-                        result.text = "অনুবাদ হয়নি। ইন্টারনেট বা ফ্রি সার্ভিসের সীমা চেক করুন।"
+                        result.text = "অনুবাদ হয়নি। ইন্টারনেট বা API limit চেক করুন।"
                         translateBtn.isEnabled = true
                     }
+                } finally {
+                    connection?.disconnect()
                 }
             }.start()
         }
-
-        r.addView(translateBtn)
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -254,8 +266,8 @@ class MainActivity : Activity() {
     }
 
     private fun copy(s: String) {
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
-            .setPrimaryClip(ClipData.newPlainText("CommentX", s))
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("CommentX", s))
     }
 
     private fun saveHistory(a: String, b: String) {
@@ -319,7 +331,6 @@ class MainActivity : Activity() {
         val c = box()
         c.addView(label("Floating Popup", 18f))
         c.addView(label("Show CommentX bubble over YouTube", 13f, muted))
-
         r.addView(c)
 
         r.addView(button("Allow Floating Permission", blue) {
